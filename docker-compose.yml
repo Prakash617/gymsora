@@ -61,6 +61,8 @@ services:
         NUXT_PUBLIC_ROOT_URL: https://gymsora.com
         NUXT_PUBLIC_GOOGLE_CLIENT_ID: "588030036670-lnijmnomb90ci9s4p8sb6g3djt1p0rso.apps.googleusercontent.com"
         NUXT_PUBLIC_GA_MEASUREMENT_ID: "G-EEEP2C9Q99"
+        GIT_SHA: ${GIT_SHA:-}
+        BUILD_ID: ${BUILD_ID:-}
     ports:
       - "127.0.0.1:3000:3000"
     environment:
