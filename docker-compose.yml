@@ -1,0 +1,92 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: gym
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - gymsora_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gym"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./backend
+    command: gunicorn super_app.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120
+    env_file:
+      - ./backend/.env
+    environment:
+      - DEBUG=False
+      - DB_HOST=db
+      - DB_PORT=5432
+      - REDIS_URL=redis://redis:6379/0
+      - ALLOWED_HOSTS=localhost,127.0.0.1,gymsora.com,.gymsora.com,api.gymsora.com,superadmin.gymsora.com
+      - ROOT_URL=gymsora.com
+      - CSRF_TRUSTED_ORIGINS=https://gymsora.com,https://superadmin.gymsora.com,https://api.gymsora.com
+      - CORS_ALLOWED_ORIGINS=https://gymsora.com,https://superadmin.gymsora.com
+      - SECURE_SSL_REDIRECT=False
+      - SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https
+      - DJANGO_SETTINGS_MODULE=super_app.settings
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  client:
+    build:
+      context: ./client
+      args:
+        NUXT_PUBLIC_API_BASE: "https://api.gymsora.com"
+        NUXT_PUBLIC_ROOT_URL: https://gymsora.com
+        NUXT_PUBLIC_GOOGLE_CLIENT_ID: "588030036670-lnijmnomb90ci9s4p8sb6g3djt1p0rso.apps.googleusercontent.com"
+        NUXT_PUBLIC_GA_MEASUREMENT_ID: "G-EEEP2C9Q99"
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NUXT_PROXY_FORWARDED_PROTO=https
+      - API_PROXY_TARGET=http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  superadmin:
+    build:
+      context: ./superadmin
+      args:
+        NUXT_PUBLIC_API_BASE: ""
+        NUXT_PUBLIC_ROOT_URL: https://superadmin.gymsora.com
+        NUXT_PUBLIC_CLIENT_DASHBOARD_URL: https://gymsora.com
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      - NODE_ENV=production
+      - NUXT_PROXY_FORWARDED_PROTO=https
+      - API_PROXY_TARGET=http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  gymsora_pgdata:
